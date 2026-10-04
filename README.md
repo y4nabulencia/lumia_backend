@@ -1,163 +1,185 @@
-# LUMIA SMART RETRIEVAL/ARCHIVING AND RECOMMENDATION SYSTEM
+<div align="center">
 
-### (BERT-NLP Backend Prototype)
+# 🔬 LUMIA — Smart Research Retrieval, Archiving & Recommendation Engine
 
-This is a specialized backend for a Research Paper Retrieval and Recommendation System. It uses **BERT-NLP** (via Sentence-Transformers) and a vector database (**Qdrant**) to provide semantic search based on paper abstracts and titles.
+**High-Performance Semantic Academic Discovery System with Multi-Vector IMRAD Awareness**
 
----
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
+![Sentence--Transformers](https://img.shields.io/badge/Sentence--Transformers-FFA000?style=for-the-badge&logo=huggingface&logoColor=white)
+![Qdrant](https://img.shields.io/badge/Qdrant-DC2626?style=for-the-badge&logo=qdrant&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
-## 🚀 Core Features
-
-- **IMRAD Section-Aware Retrieval**: Detects and embedds Introduction, Methods, Results, and Discussion sections as independent BERT vectors, enabling precise section-targeted semantic search.
-- **Hybrid Retrieval System**: Combines SQL keyword matching (for 100% term accuracy) with BERT-powered semantic search (for contextual understanding).
-- **Role-Based Access Control (RBAC)**: Tiered privilege system for **Admin**, **Faculty**, and **User** roles protected by JWT authentication.
-- **Advanced Academic Filtering**: Filter research papers by Year Range (Last 5 years), Department, Author, and citation metrics.
-- **Section-Targeted Search**: Optional `?section=methods` query parameter narrows semantic search to a specific IMRAD section.
-- **"Narrow Down" Recommendations**: Context-aware recommendation engine that uses the Methods section vector for IMRAD-aware similarity.
-- **Intelligent Metadata Extraction**: Automatically detects Title, Author, Year, Department, Degree Program, Abstract, and IMRAD sections from PDFs using OCR.
-- **Multi-Vector Semantic Indexing**: Independently indexes Title, Abstract, Introduction, Methods, Results, and Discussion in **Qdrant** using 6 named vectors.
-- **Enhanced Upload Flow**: Guided 3-step upload with Smart Extract (OCR + IMRAD detection) or Manual Review strategy selection and page thumbnail previews.
-- **RESTful API**: Professional CRUD operations for paper management and academic discovery.
+</div>
 
 ---
 
-## 🛠 Tech Stack
+## 📖 Overview
 
-- **Framework**: FastAPI (Python)
-- **AI/NLP**: Sentence-Transformers (`multi-qa-MiniLM-L6-cos-v1`)
-- **Vector DB**: Qdrant (Local Storage Mode)
-- **Relational DB**: SQLite (Metadata storage)
-- **OCR**: Pypdf, Pytesseract, Poppler
+**LUMIA Backend** is an AI-powered retrieval, indexing, and recommendation engine designed for academic research papers. Built on **FastAPI**, **Sentence-Transformers (BERT-NLP)**, **Qdrant Vector Database**, and **SQLite**, it provides section-aware academic information discovery.
+
+Traditional keyword search fails when researchers search using conceptual phrasing or when searching within specific research dimensions (e.g., finding papers with comparable *Methodologies* or *Results* rather than similar general topics). LUMIA solves this by decomposing research papers into **IMRAD structures** (Introduction, Methods, Results, Discussion) and generating **multi-vector representations** in 384-dimensional vector space.
 
 ---
 
-## ⚙️ Installation (Windows)
+## ✨ Core Features
+
+| Feature | Description |
+|---|---|
+| 📑 **Multi-Vector IMRAD Indexing** | Decomposes papers into Title, Abstract, Introduction, Methods, Results, and Discussion, indexing them into 6 distinct named vector collections in Qdrant. |
+| 🔍 **Hybrid Retrieval Engine** | Unifies SQL lexical filtering and BERT semantic dense-vector retrieval with custom score calibration. |
+| 🎯 **Section-Targeted Search** | Target queries to specific paper sections (e.g. `?section=methods`) to discover shared experimental techniques across different research domains. |
+| 🤖 **Automated OCR & Extraction** | Pipeline integrating PyMuPDF/pdf2image and Tesseract OCR with regex heuristic structure extraction. |
+| ⚡ **Contextual Recommendations** | Generates recommendations using methodology and finding embeddings for precise conceptual matching. |
+| 🛡️ **Role-Based Access Control (RBAC)** | Granular permissions across `User`, `Faculty`, and `Admin` tiers backed by JWT auth and bcrypt hashing. |
+| 📊 **Audit Logs & Citation Analytics** | Comprehensive query analytics, citation tracking (BibTeX, APA, IEEE), and bookmark metrics. |
+
+---
+
+## 🏗️ System Architecture
+
+```mermaid
+flowchart TB
+    subgraph Client["🖥️ Clients & Frontends"]
+        SPA["Lumia Vue 3 Frontend"]
+        CLI["API Consumer / Scripts"]
+    end
+
+    subgraph API["⚡ FastAPI Application Gateway"]
+        Auth["Auth Router (JWT / RBAC)"]
+        PaperEP["Papers Router (/api/v1/papers)"]
+        LogEP["Audit Log Router"]
+        UserEP["User Management Router"]
+    end
+
+    subgraph CoreServices["🧠 Core Processing Engine"]
+        OCR["OCR Service<br/>(Pypdf + Tesseract + Poppler)"]
+        IMRAD["IMRAD Structure Service<br/>(Discovery & Heuristic Parsing)"]
+        EMB["Embedding Service<br/>(Sentence-Transformers MiniLM-L6)"]
+        VDB["Vector DB Service<br/>(Qdrant Named Vectors)"]
+        ML["ML Service<br/>(Similarity Calibration)"]
+    end
+
+    subgraph Storage["💾 Persistence Layer"]
+        QDRANT[("Qdrant Vector DB<br/>Named Vectors: 384-dim")]
+        SQLITE[("SQLite Database<br/>Metadata, Users, Logs")]
+        FS[("PDF Storage Directory<br/>static/pdf_storage/")]
+    end
+
+    SPA --> API
+    CLI --> API
+    API --> Auth
+    API --> PaperEP
+    PaperEP --> OCR
+    OCR --> IMRAD
+    IMRAD --> EMB
+    EMB --> VDB
+    VDB <--> QDRANT
+    PaperEP <--> SQLITE
+    PaperEP --> FS
+```
+
+Detailed architectural diagrams, endpoint schemas, and data pipelines are available in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+---
+
+## 🧰 Tech Stack
+
+| Category | Technology |
+|---|---|
+| **API Framework** | **FastAPI** (Python 3.10+), Uvicorn, Pydantic v2 |
+| **Embeddings & NLP** | **Sentence-Transformers** (`multi-qa-MiniLM-L6-cos-v1`), PyTorch |
+| **Vector Engine** | **Qdrant** (Multi-named vector mode: Title, Abstract, Intro, Methods, Results, Discussion) |
+| **Relational Database** | **SQLite** / SQLAlchemy ORM with foreign key cascades |
+| **Document Processing** | **PyPDF**, **PyTesseract**, **Poppler-utils**, **Pillow** |
+| **Authentication** | **OAuth2 with Password Bearer**, Python-JOSE (JWT), Passlib (Bcrypt) |
+| **Deployment** | **Docker**, Docker Compose, PowerShell automation scripts |
+
+---
+
+## 📂 Project Structure
+
+```text
+lumia_retrieval_bert/
+├── app/
+│   ├── api/
+│   │   ├── deps.py                      # Database & Auth dependency injection
+│   │   └── endpoints/
+│   │       ├── auth.py                  # Login, registration, token generation
+│   │       ├── papers.py                # CRUD, upload pipeline, search, similarity
+│   │       ├── users.py                 # Profile management & role assignment
+│   │       └── logs.py                  # Audit logs & analytics
+│   ├── core/
+│   │   ├── config.py                    # Environment settings & model parameters
+│   │   ├── database.py                  # SQLite engine & session maker
+│   │   ├── hash.py                      # Password hashing utilities
+│   │   ├── security.py                  # JWT validation & encryption
+│   │   └── task_manager.py              # Background tasks handling
+│   ├── models/                          # SQLAlchemy ORM models (Paper, User, Author, etc.)
+│   ├── schemas/                         # Pydantic request/response validation schemas
+│   ├── services/
+│   │   ├── ocr_service.py               # PDF rendering & Tesseract text extraction
+│   │   ├── imrad_structure_service.py   # Heuristic segmentation of academic sections
+│   │   ├── embedding_service.py         # PyTorch sentence vector generation
+│   │   ├── vector_db.py                 # Qdrant client & multi-vector indexing
+│   │   ├── ml_service.py                # Hybrid scoring & recommendation math
+│   │   └── logging_service.py           # Activity log dispatcher
+│   └── main.py                          # FastAPI application initialization & middleware
+├── data/                                # Local persistence for Qdrant and SQLite
+├── evaluation_logs/                     # Model evaluation & retrieval metrics
+├── training_scripts/                    # Fine-tuning & BERT embedding benchmarks
+├── docker-compose.yml                   # Containerized runtime configuration
+├── Dockerfile                           # Production container specification
+├── lumia.bat / setup_local.ps1          # Windows developer launch scripts
+└── requirements.txt                     # Python package dependencies
+```
+
+---
+
+## 🚀 Getting Started
 
 ### 1. Prerequisites
 
-You must install these external tools on your system and add them to your PATH:
+- Python 3.10 or higher
+- [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) added to system `PATH`
+- [Poppler for Windows](https://github.com/oschwartz10612/poppler-windows/releases/) added to system `PATH`
 
-- **Tesseract OCR**: [Download](https://github.com/UB-Mannheim/tesseract/wiki)
-- **Poppler**: [Download Library](https://github.com/oschwartz10612/poppler-windows/releases/)
-
-### 2. Setup Environment
-
-Open PowerShell in the project root:
+### 2. Environment Setup
 
 ```powershell
+# Clone the repository
+git clone https://github.com/lowlevelpabi/lumia_retrieval_bert.git
+cd lumia_retrieval_bert
+
+# Run automated setup script
 ./setup_local.ps1
 ```
 
-_This script creates the virtual environment and installs all Python dependencies._
-
-### 3. Start the Server
-
+Or manually:
 ```bash
-uvicorn app.main:app --reload
+python -m venv venv
+./venv/Scripts/activate
+pip install -r requirements.txt
+cp .env.example .env
+python create_admin.py
+python -m uvicorn app.main:app --reload --port 8000
 ```
 
-The API will be available at `http://127.0.0.1:8000`.
-You can access the interactive documentation (Swagger) at `http://127.0.0.1:8000/docs`.
+Access the interactive OpenAPI Swagger documentation at: **`http://localhost:8000/docs`**.
 
 ---
 
-## ☁️ Deployment on Railway (PostgreSQL)
+## 📚 Documentation Links
 
-To ensure your database is **persistent** (not erased on restart), you must use Railway's PostgreSQL service instead of the local SQLite file.
-
-### 1. Provision PostgreSQL
-In your Railway project, click **New** -> **Database** -> **Add PostgreSQL**.
-
-### 2. Configure Environment Variables
-In your API service settings, add a variable:
-- `DATABASE_URL`: Copy the **Connection URL** from your PostgreSQL service.
-
-### 3. Initialize the Database
-Once deployed, run migrations to create the tables in your persistent PostgreSQL database:
-```bash
-alembic upgrade head
-```
+- **[Feature Deep Dive & Workflows](docs/FEATURES.md)**
+- **[System Architecture & Pipeline Mechanics](docs/ARCHITECTURE.md)**
 
 ---
 
-## 📁 Project Structure
+<div align="center">
 
-- `app/api/endpoints/`: API route definitions.
-- `app/services/`: Core logic for OCR, Embeddings, IMRAD Detection, and Vector Search.
-  - `imrad_service.py`: Standalone IMRAD section detection and vector building service.
-- `app/models/`: Database schemas.
-- `uploads/`: Physical storage for uploaded PDFs.
-- `qdrant_storage/`: Local vector database files (6-vector IMRAD schema).
-- `history/`: Sprint run logs.
-- `dummy_imrad_pdfs/`: 26 realistic dummy IMRAD thesis PDFs for testing.
-- `scripts/test_imrad.py`: Automated test suite for IMRAD section detection.
-- `scripts/generate_imrad_pdfs.py`: Generator for dummy IMRAD PDFs.
+**© LUMIA Academic Information Retrieval Project**
 
----
-
-## 📋 Sprint History
-
-> Full week-by-week sprint details are documented in:
-> **[`history/sprint_history.txt`](./history/sprint_history.txt)**
-
-This project uses a **non-fixed sprint structure** due to iterative clarification with the thesis adviser. All development phases are part of **Sprint 2**.
-
----
-
-## 📜 Changelog
-
-### Sprint 2 – Week C _(2026-02-25)_
-
-_OCR Accuracy, Author Detection & Upload UI Refinement_
-
-- **Author Detection Fix**: Replaced all previous heuristics with `re.findall()` directly on raw cover-page text, using Filipino academic name patterns (`SURNAME, FIRSTNAME M.I.` — both ALL CAPS and Title Case).
-- **Author Delimiter Fix**: Changed join/split delimiter from `,` to `|` to prevent Filipino-format names (which contain commas) from being broken into separate fields.
-- **Descriptive Fallbacks**: Author and abstract fields now show instructional messages when data cannot be auto-detected, consistent across Smart Extract and Manual Review modes.
-- **Vertical Step Navigation**: Upload step indicator moved to a fixed right-side vertical rail with a pulse effect on the active step.
-- **Header Layout Fix**: Long paper filenames now truncate with ellipsis, preventing layout overlap.
-- **Abstract Cleanup**: Removed cover-page fallback that incorrectly populated the abstract with table-of-contents text.
-
----
-
-### Sprint 2 – Week B
-
-_Upload Flow UX Overhaul & Thumbnail Previews_
-
-- **3-Step Upload Flow**: Strategy selection → Metadata review → Confirmation.
-- **Smart/Manual Strategy**: Users choose between OCR auto-extraction or manual input.
-- **PDF Page Thumbnails**: Live page previews with zoom modal and side-by-side extracted text.
-- **Page Selection**: Users select which pages to vectorize, excluding noise pages.
-- **Step Indicator**: Visual progress indicator across the upload flow.
-- **Department Detection Refinement**: Degree-to-department inference fallback added.
-
----
-
-### Sprint 2 – Week A
-
-_Advanced Retrieval, RBAC & Academic Categorization_
-
-- **RBAC**: Admin / Faculty / User roles with JWT + bcrypt authentication.
-- **Hybrid Search**: SQL `LIKE` keyword matching + BERT semantic scoring.
-- **Advanced Filters**: Author, year range, department, degree program, project type.
-- **"Narrow Down" Recommendations**: Qdrant-powered context-aware discovery.
-- **Citation & View Count**: Added metrics seeding for realistic paper statistics.
-- **Degree/Project Detection**: OCR auto-detects BSCS, BSIT, BSIS, BSCpE and classifies Capstone vs Thesis.
-
----
-
-### Sprint 1 – Foundational MVP
-
-_AI-Powered PDF Archive Foundation_
-
-- **BERT-NLP Integration**: Sentence-Transformers semantic embeddings.
-- **Vector Database**: Qdrant for nearest-neighbor retrieval.
-- **OCR Pipeline**: Multi-stage extraction using `pypdf` and `Tesseract`.
-- **Relational Metadata**: SQLite/SQLAlchemy for persistent storage.
-- **Core API**: Upload and semantic discovery endpoints.
-- **DevOps**: Docker and PowerShell setup scripts.
-
----
-
-## 📝 License
-
-Proprietary Prototype for Undergrad Thesis research.
+</div>
