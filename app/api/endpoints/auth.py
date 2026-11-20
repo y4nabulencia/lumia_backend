@@ -55,3 +55,9 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         expires_delta=access_token_expires
     )
     return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/logout")
+def logout():
+    """Stateless JWT logout endpoint (client clears localStorage token)."""
+    return {"message": "Logged out successfully"}

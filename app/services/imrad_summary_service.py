@@ -130,34 +130,13 @@ Respond with the summary paragraph only. No preamble."""
 
 
 def _generate_ollama_summary(section_key: str, content: str) -> str:
-    """Use local Ollama model to generate a high-quality section summary."""
+    """
+    Lightweight, zero-latency local passthrough (no Ollama HTTP dependency).
+    Returns the structured section text up to MAX_SUMMARY_CHARS immediately,
+    preventing 20-second timeouts per section on low-end machines.
+    """
     if not content or len(content.strip()) < MIN_SECTION_CHARS:
         return ""
-        
-    prompt = build_imrad_summary_prompt(section_key, content)
-    url = "http://localhost:11434/api/generate"
-    payload = {
-        "model": "gemma2:2b",
-        "prompt": prompt,
-        "stream": False,
-        "options": {
-            "temperature": 0.3,
-            "num_predict": 400
-        }
-    }
-    try:
-        log.info(f"Generating Ollama summary for '{section_key}'...")
-        response = requests.post(url, json=payload, timeout=20.0)
-        if response.status_code == 200:
-            result = response.json()
-            summary = result.get("response", "").strip()
-            if summary:
-                log.success(f"Ollama summary generated for '{section_key}'")
-                return summary
-    except Exception as e:
-        log.warn(f"Ollama summarization failed for '{section_key}', falling back to truncation: {e}")
-    
-    # Fallback to standard truncation
     return _truncate_text(content.strip(), MAX_SUMMARY_CHARS)
 
 

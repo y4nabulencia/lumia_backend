@@ -2,8 +2,17 @@ import sys
 import textwrap
 import re
 import os
+import logging
 from datetime import datetime
 from typing import Any, Optional
+
+# Enable ANSI escape sequences on Windows terminals
+if os.name == "nt":
+    try:
+        import colorama
+        colorama.just_fix_windows_console()
+    except Exception:
+        os.system("")
 
 LOG_FILE = "system_logs.txt"
 ANSI_ESCAPE = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
@@ -28,6 +37,10 @@ ML_HEADER = _c("38;5;82")   # bright green
 ML_LABEL  = _c("38;5;46")   # medium green
 ML_DETAIL = _c("38;5;120")  # light green
 
+# Task / System channel — cyan family
+TASK_C    = _c("38;5;51")   # cyan
+TIME_C    = _c("38;5;245")  # subtle gray for date+time
+
 # Shared
 INFO_C    = _c("38;5;250")  # light gray
 WARN_C    = _c("38;5;220")  # amber
@@ -40,6 +53,7 @@ DIM_C     = _c("2")
 _BADGES = {
     "REGEX":   f"{RX_HEADER}{BOLD} REGEX {RESET}",
     "ML":      f"{ML_HEADER}{BOLD}  ML   {RESET}",
+    "TASK":    f"{TASK_C}{BOLD} TASK  {RESET}",
     "INFO":    f"{INFO_C}{BOLD} INFO  {RESET}",
     "WARN":    f"{WARN_C}{BOLD} WARN  {RESET}",
     "ERROR":   f"{ERR_C}{BOLD} ERROR {RESET}",
@@ -55,20 +69,22 @@ def _fmt_kv(pairs: dict, color: str) -> str:
     return "  " + "  ".join(parts) if parts else ""
 
 
+def _timestamp_str() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
 def _now() -> str:
-    return f"{DIM_C}{datetime.now().strftime('%H:%M:%S')}{RESET}"
+    return f"{TIME_C}[{_timestamp_str()}]{RESET}"
 
 
 def _write_to_file(text: str) -> None:
     """Appends cleaned log text to the system_logs.txt file."""
     try:
-        # Strip ANSI colors before writing to file for readability
         clean_text = ANSI_ESCAPE.sub('', text)
         with open(LOG_FILE, "a", encoding="utf-8") as f:
-            # Add date to the file log for better long-term tracking
-            f.write(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {clean_text}\n")
+            f.write(f"[{_timestamp_str()}] {clean_text}\n")
     except Exception:
-        pass # Never let logging failures break the main application logic
+        pass
 
 
 def _print(badge: str, msg: str, detail: str = "", indent: int = 0) -> None:
@@ -76,8 +92,35 @@ def _print(badge: str, msg: str, detail: str = "", indent: int = 0) -> None:
     line = f"{_now()} {badge} {pad}{msg}"
     if detail:
         line += f"  {DIM_C}{detail}{RESET}"
-    print(line)
+    print(line, flush=True)
     _write_to_file(f"{badge} {pad}{msg} {detail}".strip())
+
+
+def configure_uvicorn_logging() -> None:
+    """
+    Patches Uvicorn & FastAPI standard loggers so every HTTP access log and
+    server lifecycle message includes a [YYYY-MM-DD HH:MM:SS] date+time prefix.
+    """
+    date_fmt = "%Y-%m-%d %H:%M:%S"
+    default_fmt = "[%(asctime)s] %(levelname)-5s  %(message)s"
+    access_fmt = "[%(asctime)s] HTTP   %(client_addr)s - \"%(request_line)s\" %(status_code)s"
+
+    try:
+        from uvicorn.logging import DefaultFormatter, AccessFormatter
+        default_formatter = DefaultFormatter(fmt=default_fmt, datefmt=date_fmt, use_colors=_TTY)
+        access_formatter = AccessFormatter(fmt=access_fmt, datefmt=date_fmt, use_colors=_TTY)
+    except Exception:
+        default_formatter = logging.Formatter(fmt=default_fmt, datefmt=date_fmt)
+        access_formatter = logging.Formatter(fmt="[%(asctime)s] HTTP   %(message)s", datefmt=date_fmt)
+
+    for logger_name in ("uvicorn", "uvicorn.error"):
+        lg = logging.getLogger(logger_name)
+        for handler in lg.handlers:
+            handler.setFormatter(default_formatter)
+
+    access_lg = logging.getLogger("uvicorn.access")
+    for handler in access_lg.handlers:
+        handler.setFormatter(access_formatter)
 
 
 # ── Public logger ─────────────────────────────────────────────────────────────
@@ -88,18 +131,18 @@ class _Logger:
     # ── Section dividers ──────────────────────────────────────────────────────
 
     def section(self, title: str, char: str = "─") -> None:
-        """Print a bold section header that visually separates pipeline stages."""
-        width = 60
+        """Print a bold section header with date+time timestamp."""
+        width = 64
         bar   = char * width
-        print(f"\n{SEC_C}{BOLD}{bar}{RESET}")
-        print(f"{SEC_C}{BOLD}  {title}{RESET}")
-        print(f"{SEC_C}{bar}{RESET}")
-        
-        _write_to_file(f"\n{'=' * width}\n  {title}\n{'=' * width}")
+        print(f"\n{SEC_C}{BOLD}{bar}{RESET}", flush=True)
+        print(f"{_now()} {SEC_C}{BOLD}  {title}{RESET}", flush=True)
+        print(f"{SEC_C}{bar}{RESET}", flush=True)
+
+        _write_to_file(f"{'=' * width}  {title}")
 
     def subsection(self, title: str) -> None:
         """Lighter divider for sub-stages within a section."""
-        print(f"\n{DIM_C}  ┄┄ {title} ┄┄{RESET}")
+        print(f"{_now()} {DIM_C}  ┄┄ {title} ┄┄{RESET}", flush=True)
         _write_to_file(f"--- {title} ---")
 
     # ── REGEX channel ─────────────────────────────────────────────────────────
@@ -111,11 +154,6 @@ class _Logger:
 
     def regex_hit(self, page: int, line: str, target: float,
                   fp: float, final: float) -> None:
-        """
-        Compact one-liner for a scored heading candidate (inner scoring loop).
-        Printed for every line that clears the fuzzy threshold.
-        """
-        # Colour-code the final score
         if final >= 0.88:
             score_c = OK_C
         elif final >= 0.80:
@@ -131,19 +169,20 @@ class _Logger:
             f"{DIM_C}fp={RESET}{WARN_C}{fp:.2f}{RESET}  "
             f"{DIM_C}final={RESET}{score_c}{BOLD}{final:.2f}{RESET}"
         )
-        print(f"  {DIM_C}│{RESET}  {_BADGES['REGEX']} {kv}")
-        
+        print(f"{_now()} {DIM_C}│{RESET} {_BADGES['REGEX']} {kv}", flush=True)
+
         _file_kv = f"pg={page} line=\"{clipped}\" target={target:.2f} fp={fp:.2f} final={final:.2f}"
-        _write_to_file(f"  │  REGEX {_file_kv}")
+        _write_to_file(f"│ REGEX {_file_kv}")
 
     def regex_skip(self, page: int, reason: str) -> None:
         """Log a skipped page (TOC / appendix / rubric)."""
         print(
-            f"  {DIM_C}│{RESET}  {_BADGES['REGEX']} "
+            f"{_now()} {DIM_C}│{RESET} {_BADGES['REGEX']} "
             f"{DIM_C}pg={RESET}{RX_DETAIL}{page:<3}{RESET}  "
-            f"{WARN_C}skip — {reason}{RESET}"
+            f"{WARN_C}skip — {reason}{RESET}",
+            flush=True,
         )
-        _write_to_file(f"  │  REGEX pg={page} skip — {reason}")
+        _write_to_file(f"│ REGEX pg={page} skip — {reason}")
 
     def regex_accept(self, section: str, page: int, score: float,
                      reason: str = "early accept") -> None:
@@ -229,6 +268,10 @@ class _Logger:
     def success(self, msg: str, **kv: Any) -> None:
         detail = _fmt_kv(kv, OK_C)
         _print(_BADGES["OK"], f"{OK_C}{BOLD}{msg}{RESET}", detail)
+
+    def task(self, msg: str, **kv: Any) -> None:
+        detail = _fmt_kv(kv, TASK_C)
+        _print(_BADGES["TASK"], f"{TASK_C}{msg}{RESET}", detail)
 
 
 log = _Logger()

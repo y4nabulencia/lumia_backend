@@ -233,27 +233,23 @@ async def upload_preview(
     imrad_pages: list = metadata.pop("imrad_pages", [])
     is_manuscript: bool = auto_extract and len(imrad_pages) == 0
 
-    # ── Prepare IMRAD raw text for preview ───────────────────────────────────
-    # This runs synchronously before returning so the Step-2 review screen
-    # already shows extracted raw text. Wrapped in try/except so a failure
-    # never breaks the upload flow.
+    # ── Reuse IMRAD summaries already prepared during ocr_service.extract_metadata_sync ──
     if auto_extract and not is_manuscript:
-        extracted_sections: dict = metadata.get("sections") or {}
-        if extracted_sections and any(extracted_sections.values()):
-            try:
-                import asyncio
-                preview_summaries = await asyncio.to_thread(
-                    imrad_summary_service.summarise_all, extracted_sections
-                )
-                # Only store non-None results
-                metadata["sections_summary"] = {
-                    k: v for k, v in preview_summaries.items() if v
-                }
-                print(f"[Preview] Prepared raw text for sections: "
-                      f"{list(metadata['sections_summary'].keys())}")
-            except Exception as sum_err:
-                print(f"[Preview] Summary pre-generation failed (non-fatal): {sum_err}")
-                metadata.setdefault("sections_summary", {})
+        existing_summaries = metadata.get("sections_summary") or {}
+        if not existing_summaries:
+            extracted_sections: dict = metadata.get("sections") or {}
+            if extracted_sections and any(extracted_sections.values()):
+                try:
+                    import asyncio
+                    preview_summaries = await asyncio.to_thread(
+                        imrad_summary_service.summarise_all, extracted_sections
+                    )
+                    metadata["sections_summary"] = {
+                        k: v for k, v in preview_summaries.items() if v
+                    }
+                except Exception as sum_err:
+                    print(f"[Preview] Summary pre-generation failed (non-fatal): {sum_err}")
+                    metadata.setdefault("sections_summary", {})
 
     if auto_extract and imrad_pages:
         # Normal path: smart IMRAD-filtered thumbnails

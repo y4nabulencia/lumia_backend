@@ -20,6 +20,7 @@ TRASH_RETENTION_DAYS = 15
 
 
 from sqlalchemy.orm import Session
+from app.services.logging_service import log
 
 def perform_purge(db: Session) -> None:
     """
@@ -96,7 +97,7 @@ async def start_cleanup_loop() -> None:
       - Runs an immediate purge pass at startup
       - Then sleeps 24 hours and repeats indefinitely
     """
-    print("[CleanupService] Starting cleanup loop...")
+    log.info("CleanupService: starting background trash-purge loop", retention_days=TRASH_RETENTION_DAYS)
     while True:
         await _run_purge()
         await asyncio.sleep(60 * 60 * 24)  # 24 hours

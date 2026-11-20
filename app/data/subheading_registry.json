@@ -43,5 +43,59 @@
     "score": 0.65,
     "first_seen": "2026-05-11",
     "last_seen": "2026-05-11"
+  },
+  "NSRP - National Skills Registration Program": {
+    "count": 2,
+    "section": "introduction",
+    "confirmed": true,
+    "source": "auto",
+    "score": 0.7,
+    "first_seen": "2026-11-21",
+    "last_seen": "2026-11-21"
+  },
+  "PEIS – PESO Employment Information System": {
+    "count": 2,
+    "section": "introduction",
+    "confirmed": true,
+    "source": "auto",
+    "score": 0.7,
+    "first_seen": "2026-11-21",
+    "last_seen": "2026-11-21"
+  },
+  "PESO – Public Employment Service Office": {
+    "count": 2,
+    "section": "introduction",
+    "confirmed": true,
+    "source": "auto",
+    "score": 0.7,
+    "first_seen": "2026-11-21",
+    "last_seen": "2026-11-21"
+  },
+  "Development": {
+    "count": 1,
+    "section": "introduction",
+    "confirmed": false,
+    "source": "auto",
+    "score": 0.7,
+    "first_seen": "2026-11-21",
+    "last_seen": "2026-11-21"
+  },
+  "Data Analytics": {
+    "count": 1,
+    "section": "introduction",
+    "confirmed": false,
+    "source": "auto",
+    "score": 0.7,
+    "first_seen": "2026-11-21",
+    "last_seen": "2026-11-21"
+  },
+  "PESO Imus": {
+    "count": 1,
+    "section": "introduction",
+    "confirmed": false,
+    "source": "auto",
+    "score": 0.7,
+    "first_seen": "2026-11-21",
+    "last_seen": "2026-11-21"
   }
 }

@@ -1,6 +1,7 @@
 import asyncio
 import json
 from typing import Dict, Any, AsyncGenerator
+from app.services.logging_service import log
 
 class TaskManager:
     def __init__(self):
@@ -13,7 +14,7 @@ class TaskManager:
             "message": message,
             "status": status
         }
-        print(f"[TaskManager] {session_id}: {progress}% - {message}")
+        log.task(f"{progress:3d}% — {message}", session=session_id[:8])
 
     def get_task(self, session_id: str) -> Dict[str, Any]:
         return self.tasks.get(session_id, {"progress": 0, "message": "Waiting...", "status": "pending"})

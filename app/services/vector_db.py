@@ -3,6 +3,7 @@ from qdrant_client import models
 from app.core.config import settings
 from typing import List, Dict, Any
 from app.services.imrad_service import imrad_service
+from app.services.logging_service import log
 
 # ── IMRAD Section Weights ─────────────────────────────────────────────────────
 # Title/abstract are strong signals; body sections weighted by research value.
@@ -41,11 +42,11 @@ class VectorDB:
             info = self.client.get_collection(self.collection_name)
             # Check if it's already using named vectors by checking the type of 'vectors'
             if not hasattr(info.config.params.vectors, 'title'):
-                print("⚠️ Collection exists but doesn't support named vectors. Force recreating...")
+                log.warn("Collection exists without named vectors — recreating", collection=self.collection_name)
                 self.client.delete_collection(self.collection_name)
                 raise Exception("Need named vectors")
         except Exception as e:
-            print(f"Initialing IMRAD Multi-Vector collection '{self.collection_name}'...")
+            log.info("Initializing IMRAD Multi-Vector collection", collection=self.collection_name)
             self.client.recreate_collection(
                 collection_name=self.collection_name,
                 vectors_config=imrad_service.get_qdrant_vector_config(),

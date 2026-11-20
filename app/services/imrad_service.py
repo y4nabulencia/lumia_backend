@@ -1322,12 +1322,26 @@ class IMRADService:
         pdf_path: str = "",
     ) -> Dict[str, Any]:
         """
-        Extract Introduction, Methodology, Results, and Discussion sections.
+        Extract Introduction, Methodology, Results, Discussion, and References.
 
-        Uses single-source PyMuPDF spatial extraction for pages containing
-        tables/figures, ensuring images are placed at their exact PDF position.
-        Falls back to pypdf text for pages without media.
+        Uses the lightweight single-pass PyMuPDF structure-first extractor
+        (`imrad_extractor.extract_imrad_from_pdf`) whenever `pdf_path` is provided,
+        preserving exact subheadings, zero-overlap boundaries, and crisp media.
+        Falls back to the legacy text-map extractor only when no `pdf_path` is given.
         """
+        if pdf_path:
+            try:
+                from app.services.imrad_extractor import extract_imrad_from_pdf
+                structured_res = extract_imrad_from_pdf(
+                    pdf_path=pdf_path,
+                    title=title,
+                    authors=authors,
+                )
+                if structured_res.get("sections"):
+                    return structured_res
+            except Exception as struct_err:
+                log.warn(f"Structure-first extractor failed; falling back to legacy path: {struct_err}")
+
         if not page_input:
             return {"sections": {}, "section_pages": {}, "imrad_pages": []}
 

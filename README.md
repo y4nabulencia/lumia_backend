@@ -2,15 +2,14 @@
 
 # 🔬 LUMIA — Smart Research Retrieval, Archiving & Recommendation Engine
 
-**High-Performance Semantic Academic Discovery System with Multi-Vector IMRAD Awareness**
+**Lightweight, 100% Local IMRAD Thesis Scanner & Multi-Vector Semantic Retrieval Backend**
 
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
-![Sentence--Transformers](https://img.shields.io/badge/Sentence--Transformers-FFA000?style=for-the-badge&logo=huggingface&logoColor=white)
-![Qdrant](https://img.shields.io/badge/Qdrant-DC2626?style=for-the-badge&logo=qdrant&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![PyMuPDF](https://img.shields.io/badge/PyMuPDF-Layout_Engine-064E3B?style=for-the-badge)
+![Sentence--Transformers](https://img.shields.io/badge/MiniLM--L6-384d_Local-10B981?style=for-the-badge)
+![Qdrant](https://img.shields.io/badge/Qdrant-Local_Vector_DB-DC2626?style=for-the-badge)
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
 </div>
 
@@ -18,84 +17,44 @@
 
 ## 📖 Overview
 
-**LUMIA Backend** is an AI-powered retrieval, indexing, and recommendation engine designed for academic research papers. Built on **FastAPI**, **Sentence-Transformers (BERT-NLP)**, **Qdrant Vector Database**, and **SQLite**, it provides section-aware academic information discovery.
+**LUMIA Backend** is a 100% offline, CPU-friendly academic thesis ingestion and semantic retrieval engine built with **FastAPI**, **PyMuPDF**, **Sentence-Transformers (`multi-qa-MiniLM-L6-cos-v1`)**, **Qdrant**, and **SQLite**.
 
-Traditional keyword search fails when researchers search using conceptual phrasing or when searching within specific research dimensions (e.g., finding papers with comparable *Methodologies* or *Results* rather than similar general topics). LUMIA solves this by decomposing research papers into **IMRAD structures** (Introduction, Methods, Results, Discussion) and generating **multi-vector representations** in 384-dimensional vector space.
-
----
-
-## ✨ Core Features
-
-| Feature | Description |
-|---|---|
-| 📑 **Multi-Vector IMRAD Indexing** | Decomposes papers into Title, Abstract, Introduction, Methods, Results, and Discussion, indexing them into 6 distinct named vector collections in Qdrant. |
-| 🔍 **Hybrid Retrieval Engine** | Unifies SQL lexical filtering and BERT semantic dense-vector retrieval with custom score calibration. |
-| 🎯 **Section-Targeted Search** | Target queries to specific paper sections (e.g. `?section=methods`) to discover shared experimental techniques across different research domains. |
-| 🤖 **Automated OCR & Extraction** | Pipeline integrating PyMuPDF/pdf2image and Tesseract OCR with regex heuristic structure extraction. |
-| ⚡ **Contextual Recommendations** | Generates recommendations using methodology and finding embeddings for precise conceptual matching. |
-| 🛡️ **Role-Based Access Control (RBAC)** | Granular permissions across `User`, `Faculty`, and `Admin` tiers backed by JWT auth and bcrypt hashing. |
-| 📊 **Audit Logs & Citation Analytics** | Comprehensive query analytics, citation tracking (BibTeX, APA, IEEE), and bookmark metrics. |
+It parses compiled thesis PDFs into clean, non-overlapping **IMRAD** chapters (**Introduction, Methodology, Results, Discussion, and References**) along with all subheadings, tables, raster figures, and Word vector-shape diagrams—then indexes every section into **6 named 384-dimensional vectors** in Qdrant for section-targeted semantic search and recommendations.
 
 ---
 
-## 🏗️ System Architecture
+## 🆕 Recent Overhaul & Fixes (v1.3 — Lightweight Structure-First Engine)
 
-```mermaid
-flowchart TB
-    subgraph Client["🖥️ Clients & Frontends"]
-        SPA["Lumia Vue 3 Frontend"]
-        CLI["API Consumer / Scripts"]
-    end
+### What Changed
+- **New Single-Pass Structure-First IMRAD Extractor** (`app/services/imrad_extractor.py`):
+  - Profiles each PDF's baseline body font, margins, and repeating headers/footers in a single PyMuPDF pass (merging Word-justified split spans on the same baseline).
+  - Parses the thesis **Table of Contents** (or embedded PDF bookmarks) as a structural blueprint and combines it with strict typography rules (`100% bold`, margin alignment, table-bbox exclusion) so it also works on PDFs without a TOC.
+  - Added **vector-diagram capture** (`page.get_drawings()`) so Word Shapes / IPO box diagrams and flowcharts are screenshotted cleanly as `[[FIGURE_IMAGE:...]]` instead of leaking scrambled text.
+  - Emits explicit `[[SUBHEADING:...]]` markers so `imrad_structure_service.py` renders exact subheadings without regex guesswork.
+- **Retired Heavy / Redundant AI Dependencies**:
+  - Removed blocking `Ollama (gemma2:2b)` HTTP calls, startup `EasyOCR` weight loading, `DistilBERT` 9-class, and `Zero-Shot NLI` from the active IMRAD pipeline.
+  - Reuses the single local `models/multi-qa-MiniLM-L6-cos-v1` (~90 MB) for both semantic chapter tie-breaking and 6-vector Qdrant retrieval.
+  - Archived retired training scripts, legacy migrations, defense logs, and scanned-PDF OCR docs cleanly into **[`for_fut_integ/`](for_fut_integ/INDEX.md)**.
+- **Bug Fixes & Stability**:
+  - **Fixed truncated Introduction**: Introduction now retains all of its own subheadings and stops cleanly at RRL or Methodology.
+  - **Fixed Results/Discussion duplication**: Chapters are strictly non-overlapping and stop cleanly before `APPENDICES` (preventing embedded appendix user manuals from being misread).
+  - **Fixed `500` on `confirm-upload` & `DELETE`**: Imported `ActivityLog` in `app/core/database.py` and auto-called `init_db()` on startup so `activity_logs` is always created.
+  - **Fixed `Failed to Fetch` mid-upload**: Added `--reload-dir app` in `lumia.bat` so Uvicorn no longer restarts when `uploads/`, `thesis.db`, or `qdrant_storage/` are written.
+  - **Added missing API endpoints**: `GET /api/v1/system/health` and `POST /api/v1/auth/logout`.
+  - **Terminal Logging Overhaul**: Unified `[YYYY-MM-DD HH:MM:SS]` date + timestamps across all app channels (`logging_service.py`), task progress (`task_manager.py`), and Uvicorn HTTP/server logs (`log_config.json`).
 
-    subgraph API["⚡ FastAPI Application Gateway"]
-        Auth["Auth Router (JWT / RBAC)"]
-        PaperEP["Papers Router (/api/v1/papers)"]
-        LogEP["Audit Log Router"]
-        UserEP["User Management Router"]
-    end
+### Verified Extraction Output (138-Page Undergraduate Thesis, CPU-Only)
 
-    subgraph CoreServices["🧠 Core Processing Engine"]
-        OCR["OCR Service<br/>(Pypdf + Tesseract + Poppler)"]
-        IMRAD["IMRAD Structure Service<br/>(Discovery & Heuristic Parsing)"]
-        EMB["Embedding Service<br/>(Sentence-Transformers MiniLM-L6)"]
-        VDB["Vector DB Service<br/>(Qdrant Named Vectors)"]
-        ML["ML Service<br/>(Similarity Calibration)"]
-    end
+| Section | Pages | Subheadings Extracted | Media Captured | Result |
+|---|---|---|---|---|
+| **Introduction** | `p. 16–26` | **7 / 7** (`Statement of the Problem`, `Objectives of the Study`, `Conceptual Framework`, `Significance of the Study`, `Time and Place of the Study`, `Scope and Limitation of the Study`, `Definition of Terms`) | 1 figure | Exact (stops before RRL) |
+| **Methodology** | `p. 44–50` | **9 / 9** (`Research Design` → `Development Model`) | 6 tables/figures | Exact |
+| **Results** | `p. 51–58` | **0** (0 table-header false positives) | 8 tables | Exact (no duplication) |
+| **Discussion** | `p. 59–61` | **3 / 3** (`Summary`, `Conclusion`, `Recommendation`) | 0 | Exact |
+| **References** | `p. 62–63` | Grouped citation entries | 0 | Stops cleanly before Appendices |
 
-    subgraph Storage["💾 Persistence Layer"]
-        QDRANT[("Qdrant Vector DB<br/>Named Vectors: 384-dim")]
-        SQLITE[("SQLite Database<br/>Metadata, Users, Logs")]
-        FS[("PDF Storage Directory<br/>static/pdf_storage/")]
-    end
-
-    SPA --> API
-    CLI --> API
-    API --> Auth
-    API --> PaperEP
-    PaperEP --> OCR
-    OCR --> IMRAD
-    IMRAD --> EMB
-    EMB --> VDB
-    VDB <--> QDRANT
-    PaperEP <--> SQLITE
-    PaperEP --> FS
-```
-
-Detailed architectural diagrams, endpoint schemas, and data pipelines are available in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
-
----
-
-## 🧰 Tech Stack
-
-| Category | Technology |
-|---|---|
-| **API Framework** | **FastAPI** (Python 3.10+), Uvicorn, Pydantic v2 |
-| **Embeddings & NLP** | **Sentence-Transformers** (`multi-qa-MiniLM-L6-cos-v1`), PyTorch |
-| **Vector Engine** | **Qdrant** (Multi-named vector mode: Title, Abstract, Intro, Methods, Results, Discussion) |
-| **Relational Database** | **SQLite** / SQLAlchemy ORM with foreign key cascades |
-| **Document Processing** | **PyPDF**, **PyTesseract**, **Poppler-utils**, **Pillow** |
-| **Authentication** | **OAuth2 with Password Bearer**, Python-JOSE (JWT), Passlib (Bcrypt) |
-| **Deployment** | **Docker**, Docker Compose, PowerShell automation scripts |
+- **Speed**: ~7.8 seconds warm on CPU (down from 45–60s+).
+- **Memory**: `< 500 MB` RAM, 100% offline, zero external AI APIs.
 
 ---
 
@@ -104,82 +63,49 @@ Detailed architectural diagrams, endpoint schemas, and data pipelines are availa
 ```text
 lumia_retrieval_bert/
 ├── app/
-│   ├── api/
-│   │   ├── deps.py                      # Database & Auth dependency injection
-│   │   └── endpoints/
-│   │       ├── auth.py                  # Login, registration, token generation
-│   │       ├── papers.py                # CRUD, upload pipeline, search, similarity
-│   │       ├── users.py                 # Profile management & role assignment
-│   │       └── logs.py                  # Audit logs & analytics
-│   ├── core/
-│   │   ├── config.py                    # Environment settings & model parameters
-│   │   ├── database.py                  # SQLite engine & session maker
-│   │   ├── hash.py                      # Password hashing utilities
-│   │   ├── security.py                  # JWT validation & encryption
-│   │   └── task_manager.py              # Background tasks handling
-│   ├── models/                          # SQLAlchemy ORM models (Paper, User, Author, etc.)
-│   ├── schemas/                         # Pydantic request/response validation schemas
+│   ├── api/endpoints/                   # auth.py, papers.py, users.py, logs.py
+│   ├── core/                            # config.py, database.py, hash.py, security.py, task_manager.py
+│   ├── models/                          # SQLAlchemy ORM models (Paper, Student, AuthorizedUser, ActivityLog, etc.)
+│   ├── schemas/                         # Pydantic v2 request/response schemas
 │   ├── services/
-│   │   ├── ocr_service.py               # PDF rendering & Tesseract text extraction
-│   │   ├── imrad_structure_service.py   # Heuristic segmentation of academic sections
-│   │   ├── embedding_service.py         # PyTorch sentence vector generation
-│   │   ├── vector_db.py                 # Qdrant client & multi-vector indexing
-│   │   ├── ml_service.py                # Hybrid scoring & recommendation math
-│   │   └── logging_service.py           # Activity log dispatcher
-│   └── main.py                          # FastAPI application initialization & middleware
-├── data/                                # Local persistence for Qdrant and SQLite
-├── evaluation_logs/                     # Model evaluation & retrieval metrics
-├── training_scripts/                    # Fine-tuning & BERT embedding benchmarks
-├── docker-compose.yml                   # Containerized runtime configuration
-├── Dockerfile                           # Production container specification
-├── lumia.bat / setup_local.ps1          # Windows developer launch scripts
-└── requirements.txt                     # Python package dependencies
+│   │   ├── imrad_extractor.py           # Single-pass PyMuPDF layout + TOC + vector-diagram IMRAD engine
+│   │   ├── imrad_service.py             # IMRAD facade & Qdrant multi-vector builder
+│   │   ├── imrad_structure_service.py   # Structured JSON block builder for frontend rendering
+│   │   ├── imrad_summary_service.py     # Zero-latency local section passthrough
+│   │   ├── ocr_service.py               # PDF metadata extraction, PyMuPDF thumbnails & lazy OCR fallback
+│   │   ├── embedding_service.py         # Local multi-qa-MiniLM-L6-cos-v1 (384-d) encoder
+│   │   ├── vector_db.py                 # Qdrant local multi-vector search & recommendation engine
+│   │   └── logging_service.py           # Unified [YYYY-MM-DD HH:MM:SS] terminal & file logger
+│   └── main.py                          # FastAPI app, CORS, health/info endpoints, DB auto-init
+├── for_fut_integ/                       # Categorized archive for future upgrades (see for_fut_integ/INDEX.md)
+│   ├── training/                        # Retired DistilBERT training script & heading CSV
+│   ├── ocr_scanned_pdfs/                # Guide for adding Tesseract/Poppler OCR on scanned books
+│   ├── migrations/                      # Legacy one-off SQLite migration scripts
+│   └── legacy_logs/                     # Pre-overhaul defense evaluation logs & schema
+├── models/multi-qa-MiniLM-L6-cos-v1/    # Local offline embedding model weights
+├── log_config.json                      # Uvicorn timestamped server & HTTP access log config
+├── lumia.bat                            # Windows launcher (--reload-dir app --log-config log_config.json)
+└── requirements.txt                     # Lean CPU-friendly Python dependencies
 ```
 
 ---
 
 ## 🚀 Getting Started
 
-### 1. Prerequisites
-
-- Python 3.10 or higher
-- [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) added to system `PATH`
-- [Poppler for Windows](https://github.com/oschwartz10612/poppler-windows/releases/) added to system `PATH`
-
-### 2. Environment Setup
-
 ```powershell
-# Clone the repository
-git clone https://github.com/lowlevelpabi/lumia_retrieval_bert.git
-cd lumia_retrieval_bert
-
-# Run automated setup script
-./setup_local.ps1
-```
-
-Or manually:
-```bash
+# 1. Create virtual environment (Python 3.11 or 3.12)
 python -m venv venv
-./venv/Scripts/activate
+.\venv\Scripts\activate
+
+# 2. Install CPU-only PyTorch + lean dependencies
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
-cp .env.example .env
-python create_admin.py
-python -m uvicorn app.main:app --reload --port 8000
+
+# 3. Seed an Admin account (DB tables auto-create on startup)
+python create_admin.py admin admin123 "System Admin"
+
+# 4. Launch backend server
+.\lumia.bat
 ```
 
-Access the interactive OpenAPI Swagger documentation at: **`http://localhost:8000/docs`**.
-
----
-
-## 📚 Documentation Links
-
-- **[Feature Deep Dive & Workflows](docs/FEATURES.md)**
-- **[System Architecture & Pipeline Mechanics](docs/ARCHITECTURE.md)**
-
----
-
-<div align="center">
-
-**© LUMIA Academic Information Retrieval Project**
-
-</div>
+Interactive OpenAPI docs: **`http://127.0.0.1:8000/docs`**

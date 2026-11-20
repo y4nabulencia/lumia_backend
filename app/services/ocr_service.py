@@ -1,7 +1,13 @@
-import easyocr
+try:
+    import easyocr  # Optional fallback for image-only scanned PDFs
+except ImportError:
+    easyocr = None
 import numpy as np
 from PIL import Image
-from pdf2image import convert_from_path
+try:
+    from pdf2image import convert_from_path
+except ImportError:
+    convert_from_path = None
 import os
 from typing import Dict, Any, List, Optional
 
@@ -144,14 +150,25 @@ def _extract_text_layout_aware(pdf_path: str, page_num_1based: int, pypdf_reader
 
 class OCRService:
     def __init__(self):
-        log.info("Initializing EasyOCR (English)")
+        # Lazy OCR: do NOT load heavy EasyOCR weights on startup (saves RAM & boot time)
+        self.reader = None
+        self.ocr_available = False
+
+    def _ensure_easyocr(self) -> bool:
+        if self.reader is not None:
+            return True
+        if easyocr is None:
+            return False
+        log.info("Lazy-initializing EasyOCR (English)")
         try:
             self.reader = easyocr.Reader(['en'], gpu=False)
             self.ocr_available = True
             log.success("EasyOCR initialized")
+            return True
         except Exception as e:
             log.error("EasyOCR initialization failed", exc=e)
             self.ocr_available = False
+            return False
 
     async def extract_metadata(self, pdf_path: str, session_id: Optional[str] = None) -> Dict[str, Any]:
         import asyncio
@@ -173,14 +190,19 @@ class OCRService:
                 if p_text:
                     page_text_map[i + 1] = p_text
 
+            # ── OCR Supplement (ONLY for genuinely scanned PDFs) ──────────────
+            # Digital theses often have scanned Approval Sheets / Appendices with <150 chars.
+            # Running OCR on those wastes 20-30s on low-end CPUs and never helps IMRAD.
+            # Only trigger OCR supplement if >60% of pages have almost no native text (<50 chars).
             MAX_OCR_SUPPLEMENT_PAGES = 30
 
             empty_pages = [
                 pg for pg in range(1, num_pages + 1)
-                if len(page_text_map.get(pg, "").strip()) < 150
+                if len(page_text_map.get(pg, "").strip()) < 50
             ]
+            is_scanned_pdf = (len(empty_pages) / max(num_pages, 1)) > 0.60
 
-            if empty_pages:
+            if is_scanned_pdf and empty_pages:
                 if session_id: task_manager.update_task(session_id, 20, f"OCR Supplement: {len(empty_pages)} scanned pages...")
                 capped = empty_pages[:MAX_OCR_SUPPLEMENT_PAGES]
                 log.info("Running OCR supplement on low-text pages",
@@ -736,24 +758,27 @@ class OCRService:
                     pdf_path=pdf_path
                 )
 
-                # 2. Section pages for specialized scans
-                full_sec_pages = extracted_imrad.get("full_section_pages", {})
-                intro_pages = full_sec_pages.get("introduction") or extracted_imrad.get("section_pages", {}).get("introduction", [])
-                methods_pages = full_sec_pages.get("methods") or extracted_imrad.get("section_pages", {}).get("methods", [])
-                results_pages = (
-                    full_sec_pages.get("results_and_discussion")
-                    or full_sec_pages.get("results")
-                    or extracted_imrad.get("section_pages", {}).get("results_and_discussion", [])
-                    or extracted_imrad.get("section_pages", {}).get("results", [])
-                )
+                # 2. Subheadings: use structure-first list directly if already extracted
+                if extracted_imrad.get("detected_subheadings"):
+                    detected_subs = list(extracted_imrad["detected_subheadings"])
+                else:
+                    full_sec_pages = extracted_imrad.get("full_section_pages", {})
+                    intro_pages = full_sec_pages.get("introduction") or extracted_imrad.get("section_pages", {}).get("introduction", [])
+                    methods_pages = full_sec_pages.get("methods") or extracted_imrad.get("section_pages", {}).get("methods", [])
+                    results_pages = (
+                        full_sec_pages.get("results_and_discussion")
+                        or full_sec_pages.get("results")
+                        or extracted_imrad.get("section_pages", {}).get("results_and_discussion", [])
+                        or extracted_imrad.get("section_pages", {}).get("results", [])
+                    )
 
-                detected_subs = imrad_service.detect_subheadings(
-                    page_text_map=page_text_map,
-                    introduction_pages=intro_pages,
-                    methods_pages=methods_pages,
-                    results_pages=results_pages,
-                    pdf_path=pdf_path,
-                )
+                    detected_subs = imrad_service.detect_subheadings(
+                        page_text_map=page_text_map,
+                        introduction_pages=intro_pages,
+                        methods_pages=methods_pages,
+                        results_pages=results_pages,
+                        pdf_path=pdf_path,
+                    )
             except Exception as imrad_err:
                 log.error("IMRAD extraction failed (non-fatal)", exc=imrad_err)
 
@@ -851,46 +876,11 @@ class OCRService:
             }
 
     def clean_abstract_with_llm(self, raw_abstract_page_text: str) -> str:
-        """Use local Ollama model to clean up the abstract page, extracting only the body paragraph."""
-        if not raw_abstract_page_text or len(raw_abstract_page_text.strip()) < 150:
-            return raw_abstract_page_text
-            
-        prompt = f"""You are an assistant parsing academic manuscripts. Extract ONLY the abstract body paragraphs from the text below.
-
-Guidelines:
-- Exclude university header info (e.g., Cavite State University, Imus Campus).
-- Exclude the thesis title, author list, degree name, publication date, and adviser name (e.g., MSIT, PhD, MBA).
-- Do NOT include keywords at the end.
-- Output ONLY the abstract body paragraphs. No preamble, no introductory remarks.
-
-Abstract page text:
----
-{raw_abstract_page_text[:4000]}
----
-
-Respond with the clean abstract body paragraphs only."""
-
-        url = "http://localhost:11434/api/generate"
-        payload = {
-            "model": "gemma2:2b",
-            "prompt": prompt,
-            "stream": False,
-            "options": {
-                "temperature": 0.1,
-                "num_predict": 1000
-            }
-        }
-        try:
-            import requests
-            response = requests.post(url, json=payload, timeout=10.0)
-            if response.status_code == 200:
-                result = response.json()
-                clean_text = result.get("response", "").strip()
-                if clean_text and len(clean_text) > 100:
-                    log.success("Abstract page cleaned via Ollama")
-                    return clean_text
-        except Exception as e:
-            log.warn(f"Ollama abstract cleanup failed (non-fatal), using legacy fallback: {e}")
+        """
+        Lightweight local passthrough (no Ollama HTTP dependency).
+        Returns raw_abstract_page_text so the fast deterministic regex cleaner
+        runs immediately without a 10-second localhost timeout.
+        """
         return raw_abstract_page_text
 
     def quick_metadata_sync(self, pdf_path: str) -> Dict[str, Any]:
@@ -986,8 +976,9 @@ Respond with the clean abstract body paragraphs only."""
     ):
         previews = []
         try:
-            reader    = PdfReader(pdf_path)
-            num_pages = len(reader.pages)
+            import fitz
+            doc = fitz.open(pdf_path)
+            num_pages = len(doc)
 
             pages_to_render = imrad_pages if imrad_pages else list(range(1, num_pages + 1))
 
@@ -995,27 +986,20 @@ Respond with the clean abstract body paragraphs only."""
                 if page_num < 1 or page_num > num_pages:
                     continue
 
-                page_text    = reader.pages[page_num - 1].extract_text() or ""
+                page = doc.load_page(page_num - 1)
+                page_text = page.get_text("text") or ""
                 preview_text = page_text[:200].strip()
 
                 img_str = ""
                 try:
-                    images = convert_from_path(
-                        pdf_path,
-                        dpi=72,
-                        first_page=page_num,
-                        last_page=page_num,
-                        poppler_path=_get_poppler_path()
-                    )
-                    if images:
-                        buffered = BytesIO()
-                        images[0].save(buffered, format="JPEG", quality=60)
-                        img_str = base64.b64encode(buffered.getvalue()).decode()
+                    # Render at 72 DPI (matrix 1.0) directly via PyMuPDF — no Poppler required
+                    pix = page.get_pixmap(matrix=fitz.Matrix(1, 1), alpha=False)
+                    img_str = base64.b64encode(pix.tobytes("jpeg", jpg_quality=60)).decode()
                 except Exception as page_err:
-                    log.error(f"Thumbnail render failed", exc=page_err, page=page_num)
+                    log.error("Thumbnail render failed", exc=page_err, page=page_num)
                     from PIL import Image as PILImage
                     placeholder = PILImage.new("RGB", (1, 1), color=(200, 200, 200))
-                    buffered    = BytesIO()
+                    buffered = BytesIO()
                     placeholder.save(buffered, format="JPEG")
                     img_str = base64.b64encode(buffered.getvalue()).decode()
 
@@ -1024,6 +1008,8 @@ Respond with the clean abstract body paragraphs only."""
                     "thumbnail":    img_str,
                     "preview_text": preview_text,
                 })
+
+            doc.close()
 
         except Exception as e:
             log.error("Page preview extraction failed", exc=e)

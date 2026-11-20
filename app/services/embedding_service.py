@@ -1,6 +1,7 @@
 from sentence_transformers import SentenceTransformer
 from typing import List
 import os
+from app.services.logging_service import log
 
 class EmbeddingService:
     def __init__(self):
@@ -9,11 +10,11 @@ class EmbeddingService:
         local_path = os.path.join(base_dir, "models", "multi-qa-MiniLM-L6-cos-v1")
 
         if os.path.exists(local_path):
-            print(f"Loading Multi-Vector Search Model (Local): {local_path}...")
+            log.ml("Loading Multi-Vector Search Model (Local)", path=os.path.basename(local_path))
             # local_files_only=True prevents the model from trying to connect to Hugging Face
             self.model = SentenceTransformer(local_path, local_files_only=True)
         else:
-            print(f"Warning: Local model not found at {local_path}. Falling back to Hugging Face...")
+            log.warn("Local embedding model not found — falling back to Hugging Face", path=local_path)
             self.model = SentenceTransformer("multi-qa-MiniLM-L6-cos-v1")
 
     def get_embedding(self, text: str) -> List[float]:

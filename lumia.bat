@@ -14,6 +14,6 @@ echo Activating virtual environment...
 call venv\Scripts\activate
 
 echo Launching FastAPI server with Uvicorn...
-python -m uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload --reload-dir app --log-config log_config.json
 
 pause

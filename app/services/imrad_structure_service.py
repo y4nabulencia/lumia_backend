@@ -24,7 +24,7 @@ METHODOLOGY_LABELS: List[str] = [
     "Sampling Technique", "Sampling Techniques", "Data to be Gathered",
     "Research Instruments", "Data Collection Procedure",
     "Data Analysis Techniques", "Sources of Data", "Data Sources", "Statistical Treatment of Data", "Statistical Treatment", 
-    "Data Analysis", "Data Analytical", "Ethical Considerations", "Development Model", 
+    "Data A`nalysis", "Data Analytical", "Ethical Considerations", "Development Model", 
     "Analysis and Quick Design", "Prototype Cycles", "Testing", "Implementation",
     "Requirement Analysis", "System Development", "System Evaluation",
     "Scope and Delimitation", "Scope and Limitation", "Definition of Terms",
@@ -120,12 +120,18 @@ def _structure_section(
 
     # Regex for placeholders (supports [...] and [[...]])
     MARKER_RE = re.compile(r'(\[{1,2}(?:TABLE|FIGURE)_IMAGE:.*?\]{1,2})', re.IGNORECASE)
+    SUBHEADING_MARKER_RE = re.compile(r'^\[\[SUBHEADING:(.*?)\]\]$')
 
     # If the section text already contains inline markers from spatial extraction,
     # disable the caption-fallback path (Path 2) entirely. Using both simultaneously
     # causes intro sentences like "Table 6 below shows..." to incorrectly pull images
     # from the pool on the same pass that markers are already handling placement.
     has_inline_markers = bool(MARKER_RE.search(text))
+
+    # If the section text already carries explicit [[SUBHEADING:...]] markers from
+    # the structure-first PyMuPDF extractor, disable legacy regex subheading guessing
+    # so numbered list items (e.g. "1. How can...") are never misclassified as headings.
+    has_explicit_subheadings = "[[SUBHEADING:" in text
 
     # Common continuation words for headings split across lines
     HEADING_CONTINUATIONS = {"plan", "design", "and design", "procedures", "of the study"}
@@ -146,11 +152,21 @@ def _structure_section(
             flush_buffer()
             continue
 
-        # 1. Check for standalone or inline subheading
+        # 0. Explicit [[SUBHEADING:...]] marker emitted by structure-first extractor
+        sub_marker_match = re.match(r"^\[\[SUBHEADING:(.*?)\]\]$", stripped)
+        if sub_marker_match:
+            flush_buffer()
+            flush_pending_media()
+            sub_txt = sub_marker_match.group(1).strip()
+            if sub_txt:
+                blocks.append({"type": "subheading", "text": sub_txt})
+            continue
+
+        # 1. Check for standalone or inline subheading (legacy fallback ONLY when no explicit markers)
         is_subheading = False
         
         # A. Check against our known label list
-        if labels:
+        if labels and not has_explicit_subheadings:
             for label in labels:
                 # Prefix group only matches real numbering tokens: Roman numerals, digits,
                 # or a SINGLE uppercase letter — all MUST be followed by a literal dot and
@@ -202,7 +218,7 @@ def _structure_section(
         # Require at least one real numbering token (digit run, Roman numeral, or
         # single uppercase letter) followed by a literal dot before the title text.
         # This prevents bare "Research Design"-style lines from falsely matching.
-        if not is_subheading:
+        if not is_subheading and not has_explicit_subheadings:
             # Matches "1.1 Title", "A. Title", "I. Title" — numbering token REQUIRED
             hierarchy_match = re.match(
                 r'^((?:(?:[IVXLC]+|\d+|[A-Z])\.\s+)+)([A-Z].{0,80})$',
@@ -252,7 +268,7 @@ def _structure_section(
         # 2.5 Inline-label recovery — catches labels that the PDF extractor merged
         # into the start of a body paragraph (e.g. "Research Design The study used...").
         # Only attempted when Path A didn't already match this line as a subheading.
-        if labels and not is_subheading and not MARKER_RE.search(stripped):
+        if labels and not is_subheading and not has_explicit_subheadings and not MARKER_RE.search(stripped):
             for label in labels:
                 inline_pattern = (
                     r"^((?:(?:[IVXLC]+|\d+|[A-Z])\.\s*)?"

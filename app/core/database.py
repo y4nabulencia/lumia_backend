@@ -6,6 +6,7 @@ from app.models.user import Student
 from app.models.authorized_user import AuthorizedUser
 from app.models.citation import UserCitation  # Import to register with Base
 from app.models.bookmark import UserBookmark
+from app.models.activity_log import ActivityLog  # Ensure activity_logs table is created by init_db()
 
 engine = create_engine(
     settings.DATABASE_URL,
