@@ -448,6 +448,7 @@ async def confirm_upload(data: UploadConfirm, db: Session = Depends(get_db), cur
             "view_count": db_paper.view_count,
             "uploaded_by": db_paper.uploaded_by,
             "uploader_role": db_paper.uploader_role,
+            "approved_by": db_paper.approved_by,
             "status": db_paper.status,
             "created_at": db_paper.created_at.isoformat() if db_paper.created_at else None
         }
@@ -790,6 +791,7 @@ async def search_papers(
                                 "view_count":     paper.view_count,
                                 "uploaded_by":    paper.uploaded_by,
                                 "uploader_role":  paper.uploader_role,
+                                "approved_by":    paper.approved_by,
                                 "created_at":     paper.created_at.isoformat() if paper.created_at else None
                             }
                         ))
@@ -831,10 +833,15 @@ async def search_papers(
                     final_score = (vector_score * 0.6) + (keyword_score * 0.4)
                     
                     if final_score >= effective_threshold:
+                        enriched_payload = dict(hit.payload or {})
+                        if paper:
+                            enriched_payload["uploaded_by"] = paper.uploaded_by
+                            enriched_payload["uploader_role"] = paper.uploader_role
+                            enriched_payload["approved_by"] = paper.approved_by
                         search_results.append(SearchResult(
                             id=encode_id(hit.id),
                             score=final_score,
-                            payload=hit.payload
+                            payload=enriched_payload
                         ))
 
             # Final sort
@@ -885,6 +892,7 @@ async def search_papers(
                         "view_count":     paper.view_count,
                         "uploaded_by":    paper.uploaded_by,
                         "uploader_role":  paper.uploader_role,
+                        "approved_by":    paper.approved_by,
                         "created_at":     paper.created_at.isoformat() if paper.created_at else None
                     }
                 ))

@@ -41,6 +41,7 @@ It parses compiled thesis PDFs into clean, non-overlapping **IMRAD** chapters (*
   - **Fixed `500` on `confirm-upload` & `DELETE`**: Imported `ActivityLog` in `app/core/database.py` and auto-called `init_db()` on startup so `activity_logs` is always created.
   - **Fixed `Failed to Fetch` mid-upload**: Added `--reload-dir app` in `lumia.bat` so Uvicorn no longer restarts when `uploads/`, `thesis.db`, or `qdrant_storage/` are written.
   - **Added missing API endpoints**: `GET /api/v1/system/health` and `POST /api/v1/auth/logout`.
+  - **Enriched Upload & Approval Attribution**: Included `approved_by` across Qdrant upsert, keyword search, browse mode, and semantic search payloads (`app/api/endpoints/papers.py`), syncing live `uploaded_by`, `uploader_role`, and `approved_by` directly from SQLite.
   - **Terminal Logging Overhaul**: Unified `[YYYY-MM-DD HH:MM:SS]` date + timestamps across all app channels (`logging_service.py`), task progress (`task_manager.py`), and Uvicorn HTTP/server logs (`log_config.json`).
 
 ### Verified Extraction Output (138-Page Undergraduate Thesis, CPU-Only)
