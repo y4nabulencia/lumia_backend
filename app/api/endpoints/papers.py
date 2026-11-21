@@ -454,6 +454,8 @@ async def confirm_upload(data: UploadConfirm, db: Session = Depends(get_db), cur
         }
     )
 
+    _invalidate_recommendations_cache()
+
     # Build structured IMRAD blocks for the immediate response
     db_paper.__dict__["imrad_structured"] = imrad_structure_service.build(db_paper)
     return db_paper
@@ -928,6 +930,14 @@ async def search_papers(
 
 
 
+# ── In-memory Recommendations Cache (invalidated on any paper mutation) ──────
+_recommendations_cache: dict = {}
+
+
+def _invalidate_recommendations_cache() -> None:
+    _recommendations_cache.clear()
+
+
 @router.get("/{paper_id}/recommendations", response_model=List[SearchResult])
 async def get_paper_recommendations(
     paper_id: str, 
@@ -940,6 +950,11 @@ async def get_paper_recommendations(
     real_id = decode_id(paper_id)
     if real_id is None:
         raise HTTPException(status_code=404, detail="Paper not found")
+
+    cache_key = (real_id, limit, author, year, department)
+    cached = _recommendations_cache.get(cache_key)
+    if cached is not None:
+        return cached
 
     try:
         print(f"--- [Smart Recommendations] Paper ID: {real_id} ---")
@@ -1119,6 +1134,7 @@ async def get_paper_recommendations(
             ))
             
         print(f"[Smart Recommendations] Returning {len(search_results)} context-aware recommendations.")
+        _recommendations_cache[cache_key] = search_results
         return search_results
     except Exception as e:
         import traceback
@@ -1156,6 +1172,7 @@ async def delete_paper(paper_id: str, db: Session = Depends(get_db), current_use
         performed_by_role=current_user.role,
     ))
     db.commit()
+    _invalidate_recommendations_cache()
 
     return {"message": f"Paper '{db_paper.title}' moved to Trash. It will be permanently deleted in 15 days."}
 
@@ -1185,6 +1202,7 @@ async def restore_paper(paper_id: str, db: Session = Depends(get_db), current_us
         performed_by_role=current_user.role,
     ))
     db.commit()
+    _invalidate_recommendations_cache()
 
     return {"message": f"Paper '{db_paper.title}' restored successfully."}
 
@@ -1316,6 +1334,7 @@ async def update_paper(paper_id: str, updates: PaperUpdate, db: Session = Depend
         performed_by_role=current_user.role,
     ))
     db.commit()
+    _invalidate_recommendations_cache()
 
     db_paper.__dict__["imrad_structured"] = imrad_structure_service.build(db_paper)
     return db_paper

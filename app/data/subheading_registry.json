@@ -97,5 +97,23 @@
     "score": 0.7,
     "first_seen": "2026-11-21",
     "last_seen": "2026-11-21"
+  },
+  "Model Evaluation Metrics": {
+    "count": 1,
+    "section": "methods",
+    "confirmed": false,
+    "source": "auto",
+    "score": 0.7,
+    "first_seen": "2026-11-21",
+    "last_seen": "2026-11-21"
+  },
+  "Post Demo Evaluation": {
+    "count": 1,
+    "section": "methods",
+    "confirmed": false,
+    "source": "auto",
+    "score": 0.7,
+    "first_seen": "2026-11-21",
+    "last_seen": "2026-11-21"
   }
 }
